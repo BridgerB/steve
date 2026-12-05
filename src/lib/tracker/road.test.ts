@@ -59,12 +59,13 @@ describe('road', () => {
 
 	it('reads the filter from the URL and keeps rows by it', () => {
 		const f = parseFilter(new URLSearchParams('window=24h&main=main&seed=s'));
-		expect(f).toEqual({ window: '24h', main: true, seed: 's', real: true });
+		expect(f).toEqual({ window: '24h', main: true, seed: 's', real: true, race: null });
 		const now = new Date('2026-12-04T20:00:00Z');
 		expect(cutoff('24h', now)).toBe('2026-12-03T20:00:00Z');
 		const r = row('a', 'log', -1, true);
 		expect(keep(f, now)(r)).toBe(false);
 		expect(keep({ ...f, main: false }, now)(r)).toBe(true);
+		expect(keep({ ...f, main: false, race: 'other' }, now)(r)).toBe(false);
 		expect(denverDay('2026-12-05T06:30:00Z')).toBe('2026-12-04');
 	});
 });

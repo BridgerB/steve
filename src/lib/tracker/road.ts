@@ -234,7 +234,14 @@ export const pct = (k: number, n: number) => (n === 0 ? '-' : `${Math.round((100
 // The page's filters, from the URL.
 export const WINDOWS = { '24h': 1, '7d': 7, '30d': 30, all: null } as const;
 export type Window = keyof typeof WINDOWS;
-export type Filter = { window: Window; main: boolean; seed: string | null; real: boolean };
+// `race` holds the page to one race, to check it against `ingest query road --race`.
+export type Filter = {
+	window: Window;
+	main: boolean;
+	seed: string | null;
+	real: boolean;
+	race: string | null;
+};
 
 export const parseFilter = (p: URLSearchParams, fallback: Partial<Filter> = {}): Filter => {
 	const w = p.get('window');
@@ -242,7 +249,8 @@ export const parseFilter = (p: URLSearchParams, fallback: Partial<Filter> = {}):
 		window: w && w in WINDOWS ? (w as Window) : (fallback.window ?? '7d'),
 		main: p.has('main') ? p.get('main') !== 'all' : (fallback.main ?? false),
 		seed: p.get('seed') || null,
-		real: p.has('real') ? p.get('real') !== 'all' : (fallback.real ?? true)
+		real: p.has('real') ? p.get('real') !== 'all' : (fallback.real ?? true),
+		race: p.get('race') || null
 	};
 };
 
@@ -254,13 +262,14 @@ export const cutoff = (w: Window, now: Date): string | null => {
 
 export const keep =
 	(f: Filter, now: Date) =>
-	(r: { at?: string | null; on_main: boolean; seed: string; real: boolean }) => {
+	(r: { at?: string | null; on_main: boolean; seed: string; real: boolean; race_run: string }) => {
 		const cut = cutoff(f.window, now);
 		return (
 			(cut == null || (r.at != null && r.at >= cut)) &&
 			(!f.main || r.on_main) &&
 			(f.seed == null || r.seed === f.seed) &&
-			(!f.real || r.real)
+			(!f.real || r.real) &&
+			(f.race == null || r.race_run === f.race)
 		);
 	};
 
