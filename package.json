@@ -7,6 +7,7 @@
 		"dev": "vite dev",
 		"sync-viewer": "node scripts/build-viewer.ts",
 		"build": "wrangler types && vite build",
+		"build:node": "ADAPTER=node vite build",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -48,7 +49,11 @@
 	"dependencies": {
 		"@babylonjs/core": "^9.0.0",
 		"@modelcontextprotocol/sdk": "^1.27.1",
+		"@surrealdb/node": "3.2.0",
+		"@surrealdb/node-native": "4.0.1",
+		"@sveltejs/adapter-node": "^5.5.8",
 		"echarts": "^6.1.0",
+		"surrealdb": "^2.2.2",
 		"ws": "^8.19.0",
 		"zod": "^4.3.6"
 	}

@@ -1,8 +1,14 @@
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
-import adapter from '@sveltejs/adapter-cloudflare';
+import cloudflare from '@sveltejs/adapter-cloudflare';
+import node from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
+
+// Cloudflare by default (the public dashboard on D1). `ADAPTER=node` builds the Node server hal
+// runs for the tracker's /road and /trends: they read ruststeve's insight store, an embedded
+// SurrealDB through a native addon, which only Node can load.
+const adapter = process.env.ADAPTER === 'node' ? node : cloudflare;
 
 export default defineConfig({
 	// Vendored steve imports `typecraft` as a bare specifier (33 files); map it to

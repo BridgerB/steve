@@ -101,7 +101,9 @@ jobs:
         if: env.BUILD == 'true'
         run: |
           export PATH="$PWD/env/node/bin:$PATH"
-          npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+          # pnpm, as every install in this repo (pnpm-lock.yaml; node_modules hoisted, pnpm-workspace.yaml).
+          npm install -g pnpm@10.28.0 --no-audit --no-fund
+          pnpm install --prod --frozen-lockfile --ignore-scripts
           mv node_modules env/node_modules
           du -sh env/node_modules
 

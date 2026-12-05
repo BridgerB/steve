@@ -17,14 +17,15 @@ The bot and the typecraft SDK used to be separate repos (`upstream/steve`, `upst
 ## Commands
 
 ```bash
-npm install                    # first (node_modules not committed)
+pnpm install                   # first (node_modules not committed)
 docker compose up -d           # local Postgres (compose.yaml → host port 4623)
-npm run dev                    # vite dev: dashboard + the in-process bot → http://localhost:4558
-npm run build                  # adapter-node production build
-npm run check                  # svelte-check (type-check — there is NO lint)
-npm run test:unit -- --run     # vitest once; append a path to scope one file
-npm run test:e2e               # playwright (installs browsers first)
-npm run sync-viewer            # rebuild the typecraft Babylon viewer bundle → static/web/
+pnpm dev                       # vite dev: dashboard + the in-process bot → http://localhost:4558
+pnpm build                     # Cloudflare build (adapter-cloudflare, D1)
+pnpm build:node                # Node build (ADAPTER=node): hal's server for /road and /trends
+pnpm check                     # svelte-check (type-check — there is NO lint)
+pnpm test:unit --run           # vitest once; append a path to scope one file
+pnpm test:e2e                  # playwright (installs browsers first)
+pnpm sync-viewer               # rebuild the typecraft Babylon viewer bundle → static/web/
 
 # interactive debug harnesses (connect a test bot via RCON, reproduce a scenario):
 node --env-file=.env --import ./typecraft-resolve.mjs water-harness.ts   # water-escape
@@ -65,13 +66,23 @@ Obsidian is **cast, never mined** (no diamond pickaxe). `cast.ts` (`buildPortalB
 - **Prerequisites** (checked at the top of `buildPortalByCasting`): a `lava_bucket`, a `water_bucket`, and **~30 dirt/cobble** for pillaring + molds. Buckets come from the `bucket` task (craft iron bucket → `fillBucket` walks *beside* a source, never on top of lava).
 - **26.1.2 gotcha**: `bot.activateItem()` leaves `bot.usingHeldItem` stuck `true`, which silently blocks the *next* bucket use — `reliableUse()` deactivates and clears it every time. Any new bucket/right-click logic must go through it.
 
+## The tracker pages (/road, /trends)
+
+ruststeve's Road and Trends (ruststeve `brain/ruststeve/design/tracker.md`): `/road` is the funnel (per stage: reached from spawn, leg conversion, leg times, stops on the leg), `/trends` the same over Denver days or merges to main. They read ruststeve's insight store, an embedded SurrealDB 4 opened through `@surrealdb/node` (a native addon, so Node only: the Cloudflare build answers them with an error). On hal the tracker loop (`/storage/Developer/rs-agents/tracker-loop.sh`) keeps the store at `/storage/Developer/rs-tracker/insight/current` (`INSIGHT_STORE`, `TRACKER_DIR` override), and steve's Node build serves them on the tailnet:
+
+```bash
+pnpm build:node && HOST=100.72.221.53 PORT=4558 node build
+```
+
+`src/lib/tracker/road.ts` is a hand-kept copy of ruststeve's `crates/ingest/src/road.rs` fold, with the same tests, so the pages' numbers equal `ingest query road`'s. Charts are plain inline SVG (`src/lib/charts/`), no chart library; filters are URL params (`window`, `main`, `real`, `seed`, `by`, `x`).
+
 ## Code style
 
 Biome + functional TS: `const` arrow functions over `function`, early-return guard clauses, destructuring, nullish-coalescing + optional chaining, array methods over `for` loops, comment the *why* not the *what*. Svelte: 5 runes (`$state`/`$derived`/`$effect`/`$props`), tabs, single quotes. Conventional-commit prefixes (`feat`/`fix`/`refactor`/`chore`/`docs`). **Never add AI attribution anywhere. Never push without explicit approval.**
 
 ## Pitfalls / operational
 
-- **The bot runs IN-PROCESS.** Server-side edits (`src/lib/steve/**`, `serve.ts`, `race.ts`, `bot.ts`) need a **vite restart**; `+page.svelte` hot-reloads; the viewer bundle needs `npm run sync-viewer`.
+- **The bot runs IN-PROCESS.** Server-side edits (`src/lib/steve/**`, `serve.ts`, `race.ts`, `bot.ts`) need a **vite restart**; `+page.svelte` hot-reloads; the viewer bundle needs `pnpm sync-viewer`.
 - **typecraft water physics** (`typecraft/physics/physics.ts`): **no buoyancy, `jump` is ignored in water** — the only lift is the wall-collision `outOfLiquidImpulse`. Escape by pressing forward into a bank (dig a notch if it's too tall), never by holding jump. This is why `escapeWater` is shaped the way it is; `water-harness.ts` reproduces it.
 - **typecraft entity-metadata ordering is load-bearing**: the `entityMetadataType` index table must match the server registry order exactly — one off entry shifts every later type → stream desync → dropped connection. Insert at the right index in *both* the mapping table and the `entityMetadataEntry` switch.
 - **Never auto-wipe/reset the world or restart the MC server.** The game box (`bridger@144.24.32.76` — SSH as `bridger`, not root; passwordless sudo; RCON localhost-only on 25575) is **shared with `ruststeve`** and both reset the same world — a wipe nukes the other project. Bridger does resets manually. MC 26.x uses **snake_case** gamerules (`keep_inventory`, not `keepInventory`); keep it **true** for long runs. When you *are* told to wipe: `sudo systemctl stop minecraft-server` → `sudo mv /var/lib/minecraft/world …` → start → re-set `keep_inventory` via mcrcon.
