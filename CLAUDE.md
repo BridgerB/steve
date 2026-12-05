@@ -68,7 +68,7 @@ Obsidian is **cast, never mined** (no diamond pickaxe). `cast.ts` (`buildPortalB
 
 ## The tracker pages (/road, /trends)
 
-ruststeve's Road and Trends (ruststeve `brain/ruststeve/design/tracker.md`): `/road` is the funnel (per stage: reached from spawn, leg conversion, leg times, stops on the leg), `/trends` the same over Denver days or merges to main. They read ruststeve's insight store, an embedded SurrealDB 4 opened through `@surrealdb/node` (a native addon, so Node only: the Cloudflare build answers them with an error). On hal the tracker loop (`/storage/Developer/rs-agents/tracker-loop.sh`) keeps the store at `/storage/Developer/rs-tracker/insight/current` (`INSIGHT_STORE`, `TRACKER_DIR` override), and steve's Node build serves them on the tailnet:
+ruststeve's Road and Trends (ruststeve `brain/ruststeve/design/tracker.md`): `/road` is the funnel (per stage: reached from spawn, leg conversion, leg times, stops on the leg), `/trends` the same over Denver days or merges to main. They read ruststeve's insight store through its dashboard export (ruststeve `crates/ingest/src/export.rs`): the ingest job writes the legs and runs these pages need as `dashboard.json.zst` beside the 2.2 GB store on `insight-latest`, and hal downloads only that. They read files with `node:fs`, so Node only: the Cloudflare build answers them with an error. On hal the tracker loop (`/storage/Developer/rs-agents/tracker-loop.sh`) keeps the export at `/storage/Developer/rs-tracker/dashboard.json` (`INSIGHT_EXPORT`, `TRACKER_DIR` override), and steve's Node build serves them on the tailnet:
 
 ```bash
 pnpm build:node && HOST=100.72.221.53 PORT=4558 node build

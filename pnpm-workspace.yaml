@@ -3,4 +3,3 @@ onlyBuiltDependencies:
   - esbuild
   - workerd
   - sharp
-  - "@surrealdb/node"

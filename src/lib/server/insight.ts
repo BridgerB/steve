@@ -1,9 +1,9 @@
-// Read-only access to ruststeve's insight store (ruststeve schema/insight-v1.surql, the contract)
-// as hal keeps it: the tracker loop (rs-agents/tracker-loop.sh) unpacks each new insight-latest
-// store into its own directory and points the `current` symlink at it. Each new store is opened
-// once and its legs, runs and merges read into memory; a page load only filters those, so it
-// stays well under a second. This needs Node (the store is an embedded SurrealDB through a NAPI
-// addon): on the Cloudflare build the import fails and the pages say so.
+// Read-only access to ruststeve's insight store through its dashboard export (ruststeve
+// crates/ingest/src/export.rs): the ingest job writes the legs and runs these pages read, from the
+// store it has just uploaded, as dashboard.json.zst beside it on insight-latest. hal's tracker loop
+// (rs-agents/tracker-loop.sh) downloads only that (a few MB, not the 2.2 GB store) and renames it
+// into place as dashboard.json. Each new file is read once into memory; a page load only filters
+// those, so it stays well under a second. The store stays the truth; this file is a view of it.
 
 import type { LegRow } from '$lib/tracker/road';
 
@@ -14,7 +14,9 @@ const fs = (): Promise<Fs> => import(/* @vite-ignore */ fsModule);
 
 const env = (k: string) => (typeof process === 'undefined' ? undefined : process.env[k]);
 const ROOT = env('TRACKER_DIR') ?? '/storage/Developer/rs-tracker';
-const STORE = env('INSIGHT_STORE') ?? `${ROOT}/insight/current`;
+const EXPORT = env('INSIGHT_EXPORT') ?? `${ROOT}/dashboard.json`;
+/** The export versions this reader knows (export.rs VERSION). */
+const VERSION = 1;
 
 export type RunRow = {
 	race_run: string;
@@ -37,6 +39,8 @@ export type Running = { tag: string; lane: number; text: string; updated: string
 
 export type Insight = {
 	path: string;
+	/** The store the export was made from (the ingest run and its time). */
+	store: string;
 	opened: string;
 	legs: LegRow[];
 	runs: RunRow[];
@@ -48,7 +52,7 @@ export type Insight = {
 
 let cache: { path: string; data: Promise<Insight> } | null = null;
 
-// Rows from SurrealDB carry NONE as undefined; the fold wants plain values.
+// The export carries NONE as null; the fold wants plain values.
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const num = (v: unknown) => (typeof v === 'number' ? v : v == null ? null : Number(v));
 
@@ -72,76 +76,65 @@ const readMerges = async (): Promise<{ merges: Merge[]; mergeOf: Map<string, str
 	return { merges, mergeOf };
 };
 
-const load = async (path: string): Promise<Insight> => {
-	// A variable specifier, so the Cloudflare bundle does not try to bundle the native addon.
-	const nodeEngine = '@surrealdb/node';
-	const [{ createNodeEngines }, { Surreal }] = await Promise.all([
-		import(/* @vite-ignore */ nodeEngine),
-		import('surrealdb')
-	]);
-	const db = new Surreal({ engines: createNodeEngines() });
-	try {
-		await db.connect(`surrealkv://${path}?versioned=true`);
-		await db.use({ namespace: 'ruststeve', database: 'insight' });
-		const [legs] = await db
-			.query(
-				'SELECT race_run, bot, commit, seed, stage, from_rank, reached, tick, leg_ticks, ending, killer, doing, why, at, on_main, real, scoreboard FROM leg_try'
-			)
-			.collect<[Record<string, unknown>[]]>();
-		const [runs] = await db
-			.query(
-				'SELECT race_run, bot, commit, seed, at, on_main, real, scoreboard, ending, killer, stage_reached, from_rank FROM run WHERE counted = true AND from_rank != NONE'
-			)
-			.collect<[Record<string, unknown>[]]>();
-		return {
-			path,
-			opened: new Date().toISOString(),
-			legs: legs.map((r) => ({
-				race_run: str(r.race_run),
-				bot: str(r.bot),
-				commit: str(r.commit),
-				seed: str(r.seed),
-				stage: str(r.stage),
-				from_rank: num(r.from_rank) ?? -1,
-				reached: num(r.reached) ?? 0,
-				tick: num(r.tick),
-				leg_ticks: num(r.leg_ticks),
-				ending: str(r.ending),
-				killer: str(r.killer),
-				doing: str(r.doing),
-				why: str(r.why),
-				at: typeof r.at === 'string' ? r.at : null,
-				on_main: r.on_main === true,
-				real: r.real === true,
-				scoreboard: r.scoreboard === true
-			})),
-			runs: runs.map((r) => ({
-				race_run: str(r.race_run),
-				bot: str(r.bot),
-				commit: str(r.commit),
-				seed: str(r.seed),
-				at: typeof r.at === 'string' ? r.at : null,
-				on_main: r.on_main === true,
-				real: r.real === true,
-				scoreboard: r.scoreboard === true,
-				ending: str(r.ending),
-				killer: str(r.killer),
-				stage_reached: typeof r.stage_reached === 'string' ? r.stage_reached : null,
-				from_rank: num(r.from_rank) ?? -1
-			})),
-			...(await readMerges())
-		};
-	} finally {
-		await db.close();
-	}
+type Columns = { fields: string[]; rows: unknown[][] };
+type Export = { version: number; store: string; legs: Columns; runs: Columns };
+
+// A columnar table back into one record a row.
+const records = (t: Columns): Record<string, unknown>[] =>
+	t.rows.map((row) => Object.fromEntries(t.fields.map((f, i) => [f, row[i]])));
+
+const load = async (path: string, key: string): Promise<Insight> => {
+	const e = JSON.parse(await (await fs()).readFile(path, 'utf8')) as Export;
+	if (e.version !== VERSION) throw new Error(`${path}: export version ${e.version}, this reader knows ${VERSION}`);
+	return {
+		path: key,
+		store: e.store,
+		opened: new Date().toISOString(),
+		legs: records(e.legs).map((r) => ({
+			race_run: str(r.race_run),
+			bot: str(r.bot),
+			commit: str(r.commit),
+			seed: str(r.seed),
+			stage: str(r.stage),
+			from_rank: num(r.from_rank) ?? -1,
+			reached: num(r.reached) ?? 0,
+			tick: num(r.tick),
+			leg_ticks: num(r.leg_ticks),
+			ending: str(r.ending),
+			killer: str(r.killer),
+			doing: str(r.doing),
+			why: str(r.why),
+			at: typeof r.at === 'string' ? r.at : null,
+			on_main: r.on_main === true,
+			real: r.real === true,
+			scoreboard: r.scoreboard === true
+		})),
+		runs: records(e.runs).map((r) => ({
+			race_run: str(r.race_run),
+			bot: str(r.bot),
+			commit: str(r.commit),
+			seed: str(r.seed),
+			at: typeof r.at === 'string' ? r.at : null,
+			on_main: r.on_main === true,
+			real: r.real === true,
+			scoreboard: r.scoreboard === true,
+			ending: str(r.ending),
+			killer: str(r.killer),
+			stage_reached: typeof r.stage_reached === 'string' ? r.stage_reached : null,
+			from_rank: num(r.from_rank) ?? -1
+		})),
+		...(await readMerges())
+	};
 };
 
-/** The store as hal has it now; reopened only when the loop has swapped in a new one. */
+/** The export as hal has it now; read again only when the loop has renamed a new one in. */
 export const insight = async (): Promise<Insight> => {
-	const path = await (await fs()).realpath(STORE);
-	if (cache?.path !== path) {
-		const data = load(path);
-		cache = { path, data };
+	// The loop renames each new file into place: a new inode and mtime name a new export.
+	const st = await (await fs()).stat(EXPORT);
+	const key = `${st.ino}-${st.mtimeMs}`;
+	if (cache?.path !== key) {
+		const data = load(EXPORT, key);
+		cache = { path: key, data };
 		// A failed open is not kept: the next load tries again.
 		data.catch(() => {
 			if (cache?.data === data) cache = null;
