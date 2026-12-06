@@ -111,11 +111,12 @@
 						<th>stage</th>
 						<th>from spawn</th>
 						<th>leg</th>
-						<th>leg median</th>
+						<th title="legs that took time; legs met on the same tick as the stage before are counted in 'same tick'">leg median</th>
 						<th>p25–p75</th>
 						<th>leg fastest</th>
 						<th>from spawn median</th>
 						<th>fastest</th>
+						<th title="reached on the same tick as the stage before">same tick</th>
 						<th>stops on this leg</th>
 						<th>14 days</th>
 					</tr>
@@ -136,6 +137,7 @@
 							<td title="{row.legFastest ?? '-'} ticks">{ticks(row.legFastest)}</td>
 							<td title="{row.cumMedian ?? '-'} ticks">{ticks(row.cumMedian)}</td>
 							<td title="{row.cumFastest ?? '-'} ticks">{ticks(row.cumFastest)}</td>
+							<td>{row.sameTick}</td>
 							<td class="stops">
 								{#if row.stops.length}
 									{row.stops.map((s) => `${s.name} ×${s.n}`).join(', ')}

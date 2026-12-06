@@ -27,6 +27,7 @@ export type RunRow = {
 	on_main: boolean;
 	real: boolean;
 	scoreboard: boolean;
+	wide: boolean;
 	ending: string;
 	killer: string;
 	stage_reached: string | null;
@@ -107,7 +108,9 @@ const load = async (path: string, key: string): Promise<Insight> => {
 			at: typeof r.at === 'string' ? r.at : null,
 			on_main: r.on_main === true,
 			real: r.real === true,
-			scoreboard: r.scoreboard === true
+			scoreboard: r.scoreboard === true,
+			wide: r.wide === true,
+			goal: typeof r.goal === 'string' ? r.goal : null
 		})),
 		runs: records(e.runs).map((r) => ({
 			race_run: str(r.race_run),
@@ -118,6 +121,7 @@ const load = async (path: string, key: string): Promise<Insight> => {
 			on_main: r.on_main === true,
 			real: r.real === true,
 			scoreboard: r.scoreboard === true,
+			wide: r.wide === true,
 			ending: str(r.ending),
 			killer: str(r.killer),
 			stage_reached: typeof r.stage_reached === 'string' ? r.stage_reached : null,

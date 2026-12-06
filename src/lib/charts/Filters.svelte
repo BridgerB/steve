@@ -47,6 +47,15 @@
 			value: filter.real ? 'real' : 'all'
 		},
 		{
+			key: 'races',
+			options: [
+				['wide', 'wide and scoreboard races'],
+				['race', 'goal race or win'],
+				['all', 'every race']
+			] as [string, string][],
+			value: filter.races
+		},
+		{
 			key: 'seed',
 			options: [['', 'every seed'] as [string, string], ...seeds.map((s) => [s, s] as [string, string])],
 			value: filter.seed ?? ''

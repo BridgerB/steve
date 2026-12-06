@@ -58,8 +58,8 @@ describe('road', () => {
 	});
 
 	it('reads the filter from the URL and keeps rows by it', () => {
-		const f = parseFilter(new URLSearchParams('window=24h&main=main&seed=s'));
-		expect(f).toEqual({ window: '24h', main: true, seed: 's', real: true, race: null });
+		const f = parseFilter(new URLSearchParams('window=24h&main=main&seed=s&races=all'));
+		expect(f).toEqual({ window: '24h', main: true, seed: 's', real: true, race: null, races: 'all' });
 		const now = new Date('2026-12-04T20:00:00Z');
 		expect(cutoff('24h', now)).toBe('2026-12-03T20:00:00Z');
 		const r = row('a', 'log', -1, true);
@@ -67,5 +67,30 @@ describe('road', () => {
 		expect(keep({ ...f, main: false }, now)(r)).toBe(true);
 		expect(keep({ ...f, main: false, race: 'other' }, now)(r)).toBe(false);
 		expect(denverDay('2026-12-05T06:30:00Z')).toBe('2026-12-04');
+	});
+
+	it('shows wide and scoreboard races by default, and a race asked for by id whatever it is', () => {
+		const f = parseFilter(new URLSearchParams('window=all'));
+		expect(f.races).toBe('wide');
+		const now = new Date('2026-12-04T20:00:00Z');
+		const agent = { ...row('a', 'nether', 4, false), goal: 'iron-kit' };
+		const wide = { ...row('b', 'nether', -1, false), wide: true, goal: 'race' };
+		const board = { ...row('c', 'nether', -1, false), scoreboard: true, goal: 'race' };
+		expect([agent, wide, board].map(keep(f, now))).toEqual([false, true, true]);
+		expect([agent, wide, board].map(keep({ ...f, races: 'race' }, now))).toEqual([false, true, true]);
+		expect([agent, wide, board].map(keep({ ...f, races: 'all' }, now))).toEqual([true, true, true]);
+		expect(keep({ ...f, race: 'r' }, now)(agent)).toBe(true);
+	});
+
+	it('keeps legs met on the same tick out of the leg times (road.rs same_tick)', () => {
+		const rows = [
+			{ ...row('a', 'iron_kit', 4, true, 9000), leg_ticks: 0 },
+			{ ...row('b', 'iron_kit', 4, true, 9500), leg_ticks: 600 },
+			row('c', 'iron_kit', 4, false)
+		];
+		const kit = road(rows)[0];
+		expect([kit.reached, kit.entered, kit.sameTick]).toEqual([2, 3, 1]);
+		expect(kit.leg).toEqual([600, 600, 600]);
+		expect(kit.legFastest).toBe(600);
 	});
 });

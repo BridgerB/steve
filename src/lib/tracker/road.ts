@@ -66,6 +66,10 @@ export type LegRow = {
 	on_main: boolean;
 	real: boolean;
 	scoreboard: boolean;
+	/** A Phase B wide run (ingest 3); absent in older exports. */
+	wide?: boolean;
+	/** The race's goal (race, win, iron-kit, ...), when its inputs said. */
+	goal?: string | null;
 };
 
 export type Stop = { name: string; n: number };
@@ -76,7 +80,9 @@ export type StageRow = {
 	spawnN: number;
 	entered: number;
 	reached: number;
-	/** p25, median, p75 of the leg's ticks. */
+	/** Legs reached on the same tick as the stage before (road.rs same_tick): in conversion, not in the times. */
+	sameTick: number;
+	/** p25, median, p75 of the leg's ticks that took time. */
 	leg: [number, number, number] | null;
 	legFastest: number | null;
 	cumMedian: number | null;
@@ -137,6 +143,7 @@ export const road = (rows: LegRow[]): StageRow[] => {
 					spawnN,
 					entered: 0,
 					reached: 0,
+					sameTick: 0,
 					leg: null,
 					legFastest: null,
 					cumMedian: null,
@@ -157,7 +164,10 @@ export const road = (rows: LegRow[]): StageRow[] => {
 				e.row.spawnK += 1;
 				if (r.tick != null) e.cum.push(r.tick);
 			}
-			if (r.leg_ticks != null) e.leg.push(r.leg_ticks);
+			// One item or step often meets several rungs on one tick (gear, ready, the iron kit):
+			// counted, but a 0 would pull the leg's median to 0:00 (road.rs same_tick).
+			if (r.leg_ticks === 0) e.row.sameTick += 1;
+			else if (r.leg_ticks != null) e.leg.push(r.leg_ticks);
 		} else {
 			const name = stopName(r);
 			e.stops.set(name, (e.stops.get(name) ?? 0) + 1);
@@ -235,12 +245,17 @@ export const pct = (k: number, n: number) => (n === 0 ? '-' : `${Math.round((100
 export const WINDOWS = { '24h': 1, '7d': 7, '30d': 30, all: null } as const;
 export type Window = keyof typeof WINDOWS;
 // `race` holds the page to one race, to check it against `ingest query road --race`.
+// `races`: `wide` is Phase B's view, the wide and scoreboard races (`ingest query road --wide`);
+// `race` every race whose goal is the race or the win; `all` agents' races too.
+export const RACES = ['wide', 'race', 'all'] as const;
+export type Races = (typeof RACES)[number];
 export type Filter = {
 	window: Window;
 	main: boolean;
 	seed: string | null;
 	real: boolean;
 	race: string | null;
+	races: Races;
 };
 
 export const parseFilter = (p: URLSearchParams, fallback: Partial<Filter> = {}): Filter => {
@@ -250,7 +265,8 @@ export const parseFilter = (p: URLSearchParams, fallback: Partial<Filter> = {}):
 		main: p.has('main') ? p.get('main') !== 'all' : (fallback.main ?? false),
 		seed: p.get('seed') || null,
 		real: p.has('real') ? p.get('real') !== 'all' : (fallback.real ?? true),
-		race: p.get('race') || null
+		race: p.get('race') || null,
+		races: RACES.find((r) => r === p.get('races')) ?? fallback.races ?? 'wide'
 	};
 };
 
@@ -262,14 +278,29 @@ export const cutoff = (w: Window, now: Date): string | null => {
 
 export const keep =
 	(f: Filter, now: Date) =>
-	(r: { at?: string | null; on_main: boolean; seed: string; real: boolean; race_run: string }) => {
+	(r: {
+		at?: string | null;
+		on_main: boolean;
+		seed: string;
+		real: boolean;
+		race_run: string;
+		scoreboard?: boolean;
+		wide?: boolean;
+		goal?: string | null;
+	}) => {
 		const cut = cutoff(f.window, now);
+		// One race asked for by id is shown whatever kind it is.
+		const kind =
+			f.race != null ||
+			f.races === 'all' ||
+			(f.races === 'wide' ? r.wide === true || r.scoreboard === true : r.goal === 'race' || r.goal === 'win');
 		return (
 			(cut == null || (r.at != null && r.at >= cut)) &&
 			(!f.main || r.on_main) &&
 			(f.seed == null || r.seed === f.seed) &&
 			(!f.real || r.real) &&
-			(f.race == null || r.race_run === f.race)
+			(f.race == null || r.race_run === f.race) &&
+			kind
 		);
 	};
 

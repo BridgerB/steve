@@ -73,7 +73,7 @@ const legMedian = (buckets: LegRow[][], stage: string) =>
 const killerOf = (r: RunRow) => r.killer.split(' ').at(-1) || 'unknown';
 
 export const load: PageServerLoad = async ({ url }) => {
-	const f = parseFilter(url.searchParams, { main: true, window: '30d' });
+	const f = parseFilter(url.searchParams, { main: true, window: '30d', races: 'all' });
 	const x = url.searchParams.get('x') === 'merge' ? 'merge' : 'day';
 	const now = new Date();
 	try {
